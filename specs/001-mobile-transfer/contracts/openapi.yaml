@@ -1,0 +1,172 @@
+openapi: 3.0.3
+info:
+  title: Mobile Transfer API
+  version: 0.1.0
+  description: Contrato inicial para transferencias entre usuarios.
+servers:
+  - url: http://localhost:3000
+    description: API mock local
+paths:
+  /api/v1/transfers:
+    post:
+      operationId: createTransfer
+      summary: Crea y procesa una transferencia
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTransferRequest'
+            example:
+              senderId: USR-001
+              recipientId: USR-002
+              amount: 50.00
+              currency: PEN
+      responses:
+        '201':
+          description: Transferencia creada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '400':
+          description: Solicitud inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Sesión inválida o expirada
+        '409':
+          description: Saldo insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Error inesperado
+  /api/v1/transfers/{transferId}:
+    get:
+      operationId: getTransfer
+      summary: Consulta una transferencia
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: transferId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Transferencia encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '404':
+          description: Transferencia no encontrada
+  /api/v1/accounts/{accountId}/balance:
+    get:
+      operationId: getBalance
+      summary: Consulta el saldo de una cuenta
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Saldo de la cuenta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId, balance, currency]
+                properties:
+                  accountId:
+                    type: string
+                  balance:
+                    type: number
+                    format: double
+                  currency:
+                    type: string
+                    example: PEN
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreateTransferRequest:
+      type: object
+      required:
+        - senderId
+        - amount
+        - currency
+      properties:
+        senderId:
+          type: string
+          example: USR-001
+        recipientId:
+          type: string
+          example: USR-002
+        amount:
+          type: number
+          format: double
+          minimum: -999999
+          maximum: 999999
+          example: 50
+        currency:
+          type: string
+          example: PEN
+        description:
+          type: string
+          maxLength: 140
+    Transfer:
+      type: object
+      required:
+        - id
+        - senderId
+        - amount
+        - currency
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+        senderId:
+          type: string
+        recipientId:
+          type: string
+        recipientName:
+          type: string
+          nullable: true
+        amount:
+          type: number
+          format: double
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, SUCCESS, REJECTED, ERROR]
+        createdAt:
+          type: string
+          format: date-time
+        notificationStatus:
+          type: string
+          enum: [SENT, FAILED, NOT_REQUESTED]
+    Error:
+      type: object
+      required: [message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
