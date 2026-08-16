@@ -13,6 +13,21 @@ paths:
       summary: Crea y procesa una transferencia
       security:
         - bearerAuth: []
+      parameters:
+        # REQ-011 (clarificación P-03, sesión 2026-08-14): clave de idempotencia
+        # obligatoria. Un reintento con la misma clave debe devolver la
+        # transferencia ya creada, sin generar un segundo movimiento de dinero.
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: |-
+            Clave única generada por el cliente para la confirmación. Debe
+            reutilizarse en todo reintento de la MISMA operación y no debe
+            regenerarse por reintento.
+          schema:
+            type: string
+            maxLength: 64
+          example: 7f3a1c9e-2b64-4f10-9a2d-51c0d8e4b7aa
       requestBody:
         required: true
         content:
@@ -40,13 +55,25 @@ paths:
         '401':
           description: Sesión inválida o expirada
         '409':
-          description: Saldo insuficiente
+          description: |-
+            Saldo insuficiente (REQ-004). Error de negocio: la operación no se
+            completó, ningún saldo fue modificado y no se creó una transferencia.
+            Reintentar la misma solicitud no puede cambiar el resultado, por lo que
+            el cliente NO debe aplicar su política de reintento automático.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+              example:
+                code: INSUFFICIENT_BALANCE
+                message: El saldo disponible no cubre el monto solicitado
         '500':
-          description: Error inesperado
+          description: |-
+            Error inesperado y no controlado del servicio. Reservado exclusivamente
+            para fallos técnicos. Las validaciones de negocio previsibles —saldo
+            insuficiente, monto inválido, límite excedido— NO deben representarse
+            con este código: hacerlo activa los reintentos del cliente sobre
+            operaciones que nunca podrán completarse.
   /api/v1/transfers/{transferId}:
     get:
       operationId: getTransfer
@@ -108,6 +135,7 @@ components:
       type: object
       required:
         - senderId
+        - recipientId
         - amount
         - currency
       properties:
@@ -120,8 +148,12 @@ components:
         amount:
           type: number
           format: double
-          minimum: -999999
+          # REQ-002: estrictamente mayor que cero y con hasta dos decimales.
+          # exclusiveMinimum se expresa como booleano por ser OpenAPI 3.0.x.
+          minimum: 0
+          exclusiveMinimum: true
           maximum: 999999
+          multipleOf: 0.01
           example: 50
         currency:
           type: string
